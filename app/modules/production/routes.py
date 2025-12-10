@@ -250,3 +250,42 @@ def update_order_status(order_id):
         'order_id': order.id,
         'status': order.status
     }), 200
+    # =====================================================
+# 4.B. ANTRIAN MASAK PER TIKET/MEJA (NEW KITCHEN DISPLAY)
+# =====================================================
+@production_bp.route('/queue-by-order', methods=['GET'])
+@kitchen_required()
+def production_queue_by_order():
+    # 1. Query Orders: Status Pending/Cooking
+    # 2. Sorting: Order by transaction_date ASC (Terlama duluan)
+    orders = Order.query.filter(
+        Order.status.in_(['pending', 'cooking'])
+    ).order_by(Order.transaction_date.asc()).all()
+    
+    output = []
+    
+    for order in orders:
+        # Siapkan list item dalam order ini
+        items_data = []
+        for item in order.items:
+            items_data.append({
+                'id': item.id, # ID Item (jika butuh update per item nanti)
+                'product_name': item.product.name,
+                'qty': item.quantity,
+                # Karena di model OrderItem belum ada status spesifik, 
+                # kita ikuti status Order induknya sementara ini.
+                'status': order.status 
+            })
+
+        # Format Data Order
+        output.append({
+            'id': order.id,
+            'invoice': order.invoice_no,
+            'customer_name': order.customer_name,
+            'status': order.status,
+            # Format waktu ISO 8601 agar bisa dibaca Javascript Date()
+            'created_at': order.transaction_date.isoformat() if order.transaction_date else None,
+            'items': items_data
+        })
+    
+    return jsonify(output), 200

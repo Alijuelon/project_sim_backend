@@ -366,15 +366,19 @@ def void_order(invoice):
         db.session.rollback()
         return jsonify({'message': f'Gagal Refund: {str(e)}'}), 500
  # =====================================================
-# 8. DATA RIWAYAT TRANSAKSI (ALL TIME - LIMIT 50)
+# 8. DATA RIWAYAT TRANSAKSI (HANYA YANG LUNAS/CANCELLED)
 # =====================================================
 @sales_bp.route('/orders/history', methods=['GET'])
 @cashier_required()
 def get_order_history():
-    # REVISI: Jangan filter 'today' agar data tidak hilang saat pergantian hari/jam server beda.
-    # Ambil 50 transaksi terakhir secara global.
+    # LOGIKA BARU:
+    # Ambil 50 transaksi terakhir TAPI filter:
+    # 1. Payment method TIDAK BOLEH 'pending'
+    # 2. ATAU statusnya 'cancelled' (jika batal tapi msh kesimpan)
     
-    orders = Order.query.order_by(Order.transaction_date.desc()).limit(50).all()
+    orders = Order.query.filter(
+        (Order.payment_method != 'pending') | (Order.status == 'cancelled')
+    ).order_by(Order.transaction_date.desc()).limit(50).all()
     
     output = []
     for o in orders:
@@ -383,10 +387,10 @@ def get_order_history():
             'customer': o.customer_name, 
             'total': float(o.total_amount),
             'status': o.status,
-            'payment': o.payment_method,
-            # Format tanggal lebih lengkap: Tgl-Blan Jam:Menit
+            'payment_method': o.payment_method, # Kirim nama field yang konsisten
             'time': o.transaction_date.strftime('%d/%m %H:%M') 
         })
+    
     return jsonify(output), 200
 # =====================================================
 # 9. HAPUS RIWAYAT TRANSAKSI (HARD DELETE)
